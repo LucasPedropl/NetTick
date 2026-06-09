@@ -8,6 +8,8 @@ import { useIsFocused } from '@react-navigation/native';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from './RoomScreen';
 import { roomService } from '../services/roomService';
+import { activeRoomStorage } from '../services/activeRoomStorage';
+import { returnToActiveRoom } from '../utils/returnToRoom';
 
 type PrimeVideoWebViewScreenProps = StackScreenProps<RootStackParamList, 'PrimeVideoWebView'>;
 
@@ -33,12 +35,13 @@ export const PrimeVideoWebViewScreen = ({ route, navigation }: PrimeVideoWebView
       title = match ? `Prime - Título #${match[1].substring(0, 5)}` : 'Prime - Filme';
     }
 
-    // Adiciona o vídeo à fila
+    await activeRoomStorage.set(roomId);
+
     const success = await roomService.addToQueue(roomId, currentUrl, title, 'prime');
     setIsUpdating(false);
 
     if (success) {
-      navigation.navigate('MainTabs');
+      returnToActiveRoom(navigation);
     } else {
       console.error('[PrimeVideoWebViewScreen] Erro ao adicionar à fila.');
     }

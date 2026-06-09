@@ -8,6 +8,8 @@ import { useIsFocused } from '@react-navigation/native';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from './RoomScreen';
 import { roomService } from '../services/roomService';
+import { activeRoomStorage } from '../services/activeRoomStorage';
+import { returnToActiveRoom } from '../utils/returnToRoom';
 
 type NetflixWebViewScreenProps = StackScreenProps<RootStackParamList, 'NetflixWebView'>;
 
@@ -36,12 +38,13 @@ export const NetflixWebViewScreen = ({ route, navigation }: NetflixWebViewScreen
       title = match ? `Netflix - Título #${match[1]}` : 'Netflix - Título';
     }
 
-    // Adiciona o vídeo à fila
+    await activeRoomStorage.set(roomId);
+
     const success = await roomService.addToQueue(roomId, currentUrl, title, 'netflix');
     setIsUpdating(false);
 
     if (success) {
-      navigation.navigate('MainTabs');
+      returnToActiveRoom(navigation);
     } else {
       console.error('[NetflixWebViewScreen] Erro ao adicionar à fila.');
     }

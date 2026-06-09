@@ -1,8 +1,10 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { View, ScrollView, Dimensions, ActivityIndicator, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../../../lib/supabaseClient';
 import { roomService } from '../services/roomService';
+import { activeRoomStorage } from '../services/activeRoomStorage';
 import { MediaSelectionScreen } from './MediaSelectionScreen';
 import { RoomScreen } from './RoomScreen';
 import { StackScreenProps } from '@react-navigation/stack';
@@ -10,29 +12,57 @@ import { RootStackParamList } from './RoomScreen';
 
 type MainTabsScreenProps = StackScreenProps<RootStackParamList, 'MainTabs'>;
 
-export const MainTabsScreen = ({ navigation }: MainTabsScreenProps) => {
-  const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+export const MainTabsScreen = ({ navigation, route }: MainTabsScreenProps) => {
+  const [activeRoomId, setActiveRoomIdState] = useState<string | null>(null);
+  const [isHydratingRoom, setIsHydratingRoom] = useState(true);
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const windowWidth = Dimensions.get('window').width;
 
-  // Rola programaticamente para a aba de reprodução (Sala)
-  const goToRoomTab = () => {
+  const setActiveRoomId = useCallback((roomId: string | null) => {
+    setActiveRoomIdState(roomId);
+    activeRoomStorage.set(roomId);
+  }, []);
+
+  useEffect(() => {
+    const hydrateActiveRoom = async () => {
+      try {
+        const storedRoomId = await activeRoomStorage.get();
+        if (storedRoomId) {
+          setActiveRoomIdState(storedRoomId);
+        }
+      } catch (err) {
+        console.error('[MainTabsScreen] Erro ao restaurar sala ativa:', err);
+      } finally {
+        setIsHydratingRoom(false);
+      }
+    };
+
+    hydrateActiveRoom();
+  }, []);
+
+  const goToRoomTab = useCallback(() => {
     scrollRef.current?.scrollTo({ x: windowWidth, animated: true });
-  };
+  }, [windowWidth]);
 
-  // Rola programaticamente para a aba do lobby (Tela Principal)
-  const goToLobbyTab = () => {
+  const goToLobbyTab = useCallback(() => {
     scrollRef.current?.scrollTo({ x: 0, animated: true });
-  };
+  }, []);
 
-  // Detecta quando a rolagem por swipe termina para gerenciar criação automática de sala
-  const handleScrollEnd = async (event: any) => {
+  useFocusEffect(
+    useCallback(() => {
+      if (route.params?.scrollToRoom) {
+        setTimeout(goToRoomTab, 150);
+        navigation.setParams({ scrollToRoom: undefined });
+      }
+    }, [route.params?.scrollToRoom, goToRoomTab, navigation])
+  );
+
+  const handleScrollEnd = async (event: { nativeEvent: { contentOffset: { x: number } } }) => {
     const xOffset = event.nativeEvent.contentOffset.x;
     const currentPage = Math.round(xOffset / windowWidth);
 
     if (currentPage === 1 && !activeRoomId) {
-      // Usuário deu swipe para a sala mas não tem sala ativa. Cria uma automaticamente!
       setIsCreatingRoom(true);
       try {
         const { data: { user } } = await supabase.auth.getUser();
@@ -41,7 +71,6 @@ export const MainTabsScreen = ({ navigation }: MainTabsScreenProps) => {
           if (newRoomId) {
             setActiveRoomId(newRoomId);
           } else {
-            // Se falhar ao criar a sala, rola de volta para o Lobby
             scrollRef.current?.scrollTo({ x: 0, animated: true });
           }
         } else {
@@ -55,6 +84,15 @@ export const MainTabsScreen = ({ navigation }: MainTabsScreenProps) => {
       }
     }
   };
+
+  if (isHydratingRoom) {
+    return (
+      <SafeAreaView className="flex-1 bg-slate-950 items-center justify-center" edges={['top', 'bottom']}>
+        <ActivityIndicator size="large" color="#f43f5e" />
+        <Text className="text-slate-400 text-xs mt-3">Restaurando sua sala...</Text>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView className="flex-1 bg-slate-950" edges={['top', 'bottom']}>
@@ -77,7 +115,6 @@ export const MainTabsScreen = ({ navigation }: MainTabsScreenProps) => {
         style={{ width: windowWidth }}
         contentContainerStyle={{ width: windowWidth * 2 }}
       >
-        {/* Aba 0: Lobby / Tela Principal (Esquerda) */}
         <View style={{ width: windowWidth }} className="flex-1">
           <MediaSelectionScreen
             navigation={navigation}
@@ -87,7 +124,6 @@ export const MainTabsScreen = ({ navigation }: MainTabsScreenProps) => {
           />
         </View>
 
-        {/* Aba 1: Sala Compartilhada / Reprodução (Direita) */}
         <View style={{ width: windowWidth }} className="flex-1">
           <RoomScreen
             navigation={navigation}

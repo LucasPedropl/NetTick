@@ -20,7 +20,7 @@ import { supabase } from '../../../lib/supabaseClient';
 export type RootStackParamList = {
   Login: undefined;
   ProfileSetup: { isEditing?: boolean } | undefined;
-  MainTabs: undefined;
+  MainTabs: { scrollToRoom?: boolean } | undefined;
   NetflixWebView: { roomId: string };
   PrimeVideoWebView: { roomId: string };
   GoogleDriveInput: { roomId: string };
@@ -153,7 +153,7 @@ export const RoomScreen = ({
   };
 
   const handleAddMedia = () => {
-    navigation.navigate('MediaSelection', { roomId });
+    navigation.navigate('GoogleDriveInput', { roomId });
   };
 
   const windowHeight = Dimensions.get('window').height;
